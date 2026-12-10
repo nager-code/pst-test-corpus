@@ -65,6 +65,63 @@ internal static class Values
 
         yield return new Case
         {
+            Id = "damaged/messaging/folder-lists-itself",
+            Title = "A folder whose hierarchy table lists the folder itself",
+            Details = "Two folders A and B below the top of the store, with a mail in A. Then the hierarchy table of A is made " +
+                      "to be that of the top of the store, so A lists A and B as its subfolders. The parents are right: A and " +
+                      "B are in the top of the store, and up the tree nothing goes round.",
+            Expected = "A walk down the tree ends: a folder is none of its own subfolders, so A is left out of the folders A " +
+                       "lists, and B is found twice, in the top of the store and in A. Reads without damage, or with A reported " +
+                       "as damaged. Recursion that follows every row without a check overflows the stack.",
+            Open = Opens.Yes,
+            Read = Reads.Either,
+            Hazards = ["loop", "recursion"],
+            Affects = ["read", "copy", "export", "report"],
+            Spec = ["MS-PST 2.4.4", "MS-PST 2.4.4.4"],
+            Origin = "Written by the writer of OutlookPst, then changed with its updater, which keeps the reference counts right.",
+            Build = () =>
+            {
+                var bytes = Stores.Write(23, top =>
+                {
+                    top.AddFolder("A").AddMessage(Stores.Mail("Mail in A", read: true));
+                    top.AddFolder("B");
+                });
+                Nid table = default;
+                var changed = Edit.Change(bytes, file =>
+                {
+                    var pst = file.File;
+                    var top = pst.Store.IpmSubtree!;
+                    var a = top.GetFolders().Single(f => f.Name == "A");
+                    if (!pst.Nodes.TryFindNode(new Nid(NidType.HierarchyTable, top.Nid.Index), out var tableOfTop)) throw new InvalidOperationException();
+                    file.Updater.AddReference(tableOfTop.DataBid);
+                    file.Updater.AddReference(tableOfTop.SubnodeBid);
+                    table = new Nid(NidType.HierarchyTable, a.Nid.Index);
+                    file.Updater.AddNode(table, tableOfTop.DataBid, tableOfTop.SubnodeBid, a.Nid);
+                });
+                return new Built(changed, $"node 0x{table.Value:X}, the hierarchy table of A.");
+            },
+            Check = bytes => Edit.Read(bytes, pst =>
+            {
+                // A does not list itself, and a walk down from the top ends.
+                var top = pst.Store.IpmSubtree!;
+                var a = top.GetFolders().Single(f => f.Name == "A");
+                var inA = a.GetFolders();
+                Checks.That(inA.All(f => f.Nid != a.Nid), "A is listed as a subfolder of itself.");
+                Checks.That(inA.Any(f => f.Name == "B"), "A does not list B.");
+                int found = 0;
+                var pending = new Stack<PstFolder>([top]);
+                while (pending.Count > 0 && found < 1000)
+                {
+                    found++;
+                    foreach (var folder in pending.Pop().GetFolders()) pending.Push(folder);
+                }
+                Checks.That(found < 1000, "A walk down from the top of the store does not end.");
+                return 0;
+            }),
+        };
+
+        yield return new Case
+        {
             Id = "damaged/messaging/message-attached-in-itself",
             Title = "A mail that is attached in itself",
             Details = "sound/mixed. \"Fwd: Original question\" has \"Original question\" attached. In the subnode list of the " +

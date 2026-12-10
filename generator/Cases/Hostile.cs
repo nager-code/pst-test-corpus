@@ -123,8 +123,8 @@ internal static class Hostile
             Id = "hostile/attached-64-deep",
             Title = "A mail attached in a mail, 64 deep",
             Details = $"Unicode PST written by OutlookPst. The Inbox holds \"Level 0\", which has \"Level 1\" attached, which has " +
-                      $"\"Level 2\" attached, and so on to \"Level {StoreWriter.MaxAttachedMessageDepth}\", which has a text file " +
-                      $"bottom.txt attached: {StoreWriter.MaxAttachedMessageDepth} messages nested in one item, as deep as the writer " +
+                      $"\"Level 2\" attached, and so on to \"Level {PstConstants.MaxAttachedMessageDepth}\", which has a text file " +
+                      $"bottom.txt attached: {PstConstants.MaxAttachedMessageDepth} messages nested in one item, as deep as the writer " +
                       "of OutlookPst goes. Each attached message is a subnode of the attachment it is in, so the subnodes of " +
                       "the item nest twice as deep.",
             Expected = "Reads completely, to the bottom. A program that opens attached messages recursively needs that many " +
@@ -136,7 +136,7 @@ internal static class Hostile
             Origin = "Written by the writer of OutlookPst.",
             Build = () => Stores.Write(12, top =>
             {
-                int depth = StoreWriter.MaxAttachedMessageDepth;
+                int depth = PstConstants.MaxAttachedMessageDepth;
                 var inner = Stores.Mail($"Level {depth}", read: true);
                 inner.Attachments.Add(new AttachmentItem { FileName = "bottom.txt", Content = "the bottom"u8.ToArray() });
                 for (int level = depth - 1; level >= 0; level--)
@@ -158,7 +158,7 @@ internal static class Hostile
                     message = attached.OpenMessage();
                     depth++;
                 }
-                Checks.That(depth == StoreWriter.MaxAttachedMessageDepth && message.Subject == $"Level {depth}", $"The bottom is \"{message.Subject}\" at {depth}.");
+                Checks.That(depth == PstConstants.MaxAttachedMessageDepth && message.Subject == $"Level {depth}", $"The bottom is \"{message.Subject}\" at {depth}.");
                 return 0;
             }),
         };

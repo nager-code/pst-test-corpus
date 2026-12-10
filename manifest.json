@@ -144,7 +144,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 2302976,
-      "sha256": "20fcabe6b87c581fc2482942e752c4105f6c618660f4ddc399ac810faabbd7cc"
+      "sha256": "97f2fc81e33d9ada53767086b01e2158748c784ed7eac5c9a6624b4945f7a64d"
     },
     {
       "path": "files/sound/huge-attachment.pst",
@@ -192,7 +192,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 525312,
-      "sha256": "5cc297561f561550507cd79abeb132154a55f64736f917ccd5eadf184d0cb9fb"
+      "sha256": "8fd068fdc1c8bd4caec6f20b0451dcac6a0424008fd152b690bb6f383620cf00"
     },
     {
       "path": "files/hostile/deep-folders.pst",
@@ -218,7 +218,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 1287168,
-      "sha256": "5d0e1ae2155d09eaa8bb876286375e597113ca650b00294f0d7136680a1a6b96"
+      "sha256": "d513c37b328970e2837ff31f68fba49b59fceb7a6555a9bf136ab60c03ce7239"
     },
     {
       "path": "files/hostile/attached-64-deep.pst",
@@ -271,7 +271,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 525312,
-      "sha256": "bf68d5ebc6e242ccf427c66af17ad30eff3dd49c36fe630348570604597e9ca2"
+      "sha256": "897acb817e9c0dea08b01a3952cbe9bbdf1ccddc907d9b40b5e862b76f27b1da"
     },
     {
       "path": "files/damaged/file/not-a-pst.pst",
@@ -475,7 +475,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 2302976,
-      "sha256": "5966ad4fcdeab69875790839a12d8bef3859929a9c0cb9ecfe6095f8bc195827"
+      "sha256": "cea45d0c056826d5c2843a4a9a7638c0eefde3f0db851904d25585619e15bc20"
     },
     {
       "path": "files/damaged/ndb/nbt-page-reached-twice.pst",
@@ -500,7 +500,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 2302976,
-      "sha256": "09d4237aad86daf6de411a48c764c52723b1b1d00dd94783116fb3c3608945ba"
+      "sha256": "510be193989136651e4458334a93ee766f81bb213a3b7b1a464269dd7a3c2977"
     },
     {
       "path": "files/damaged/ndb/bbt-page-with-other-id.pst",
@@ -523,7 +523,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 2302976,
-      "sha256": "cc6e30c54ccddf1f2ba7d685125e2b1528d104e75e7d99fc76c114dcb765bf40"
+      "sha256": "056a35a2564d94c7f6b84875d513fe7723feb44d3176dc4751cb8635f2439ae0"
     },
     {
       "path": "files/damaged/ndb/block-beyond-any-file.pst",
@@ -577,6 +577,34 @@
       "encoding": "none",
       "size": 271360,
       "sha256": "0521b8aaf7ef96c022afa49ed4fe6a4947282bf37b018ebe4180b51f044cd9d9"
+    },
+    {
+      "path": "files/damaged/ndb/block-on-allocation-map-page.pst",
+      "kind": "damaged",
+      "title": "A block that claims to lie on an allocation map page",
+      "details": "sound/mixed. In the block B-tree, the entry of the data block of \"Newsletter\" (its property context) points at offset 0x4400, where the first allocation map page (AMap) is; the page CRC is made to fit. The maps are as they were, and the header still says they are valid (fAMapValid 2).",
+      "where": "block 0x5C, entry 3 of the BBT leaf page at offset 145408.",
+      "expected": "Reported as damaged when the message is read: the bytes there are a map page, not the block. A program that changes the file in place refuses the change before it writes anything. It writes the map page of a region anew when it takes or gives up space there, so taking the block at its word would have the map written over the block, or the space of the map given up as the space of the block.",
+      "open": "yes",
+      "read": "damage",
+      "hazards": [
+        "overwrite"
+      ],
+      "affects": [
+        "read",
+        "change"
+      ],
+      "spec": [
+        "MS-PST 2.2.2.7.2",
+        "MS-PST 2.2.2.7.7.3",
+        "MS-PST 2.6.1.1"
+      ],
+      "base": "files/sound/mixed.pst",
+      "origin": "Made from its base by changing bytes, with the checksums made to fit again.",
+      "format": "unicode",
+      "encoding": "none",
+      "size": 271360,
+      "sha256": "b135219f6591fcf5eb8a5d24716701cab8559aaea269b3dcd70d4e6b48d6a8c7"
     },
     {
       "path": "files/damaged/ndb/reference-count-too-low.pst",
@@ -758,7 +786,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 2302976,
-      "sha256": "a5c06fea23599c4a19b1473ea1967b7cfc86ca41335038d4d0180e314f82953c"
+      "sha256": "09dd955ce343e8016b24a7a522081f34ba42a4d7629bef5cda7117965481c208"
     },
     {
       "path": "files/damaged/ltp/heap-item-outside-block.pst",
@@ -833,6 +861,35 @@
       "encoding": "none",
       "size": 271360,
       "sha256": "38eff9df7e7a6b4f5995b998717b7b2710aa644bfb16b644b8078310019923fa"
+    },
+    {
+      "path": "files/damaged/ltp/table-rows-in-blocks-the-file-lacks.pst",
+      "kind": "damaged",
+      "title": "A hierarchy table that claims 49 million rows in blocks the file lacks",
+      "details": "sound/mixed. The TCINFO of the hierarchy table of the Inbox says the table has no columns and rows of 4 bytes, their IDs, which lie in subnode 0x3F (hnidRows). That subnode is an XXBLOCK over 24 XBLOCKs naming 24,000 data blocks of 8,176 bytes: 196 MB, or 49,056,000 rows. The block B-tree has an entry for each of these blocks, with its size, but every entry points at the first block of the file, whose bytes are not those of the block named. The row index still lists the one subfolder of the Inbox. The file grows by less than 1 MB.",
+      "where": "node 0x808D, subnode 0x3F: XXBLOCK 0x20E; the blocks it lacks are 0x10000000 to 0x100176FC.",
+      "expected": "Reported as damaged when the folders in the Inbox are listed, at the first block of the rows, without memory taken for the rows it claims: the number of rows comes from the sizes of blocks the file can claim without having them, so it is no ground for sizing a list or a buffer before the rows are read. The rest of the store reads.",
+      "open": "yes",
+      "read": "damage",
+      "hazards": [
+        "memory"
+      ],
+      "affects": [
+        "read",
+        "copy",
+        "report"
+      ],
+      "spec": [
+        "MS-PST 2.3.4.1",
+        "MS-PST 2.3.4.4",
+        "MS-PST 2.2.2.7.7.3"
+      ],
+      "base": "files/sound/mixed.pst",
+      "origin": "Made from sound/mixed with the updater of OutlookPst, which writes the new heap, the lists of blocks and the subnode list; then its node database is written anew with the entries of the missing blocks added to the block B-tree, and without allocation maps (fAMapValid 0), which a reader does not need.",
+      "format": "unicode",
+      "encoding": "none",
+      "size": 975360,
+      "sha256": "dbc88f2114bb32c3710ff66c2f654c75705340596b9f3332eb357d332a85ae69"
     },
     {
       "path": "files/damaged/ltp/name-map-stream-of-another-type.pst",
@@ -931,7 +988,36 @@
       "format": "unicode",
       "encoding": "none",
       "size": 271360,
-      "sha256": "996fb5d2378f1a99b917c11f4d19db5cffb521a336969f2733425195a84c8c01"
+      "sha256": "29bb86cf979e3d9fe4dc7252c2b1e2e37e8acb8a4166ec6833e072e55f57133e"
+    },
+    {
+      "path": "files/damaged/messaging/folder-lists-itself.pst",
+      "kind": "damaged",
+      "title": "A folder whose hierarchy table lists the folder itself",
+      "details": "Two folders A and B below the top of the store, with a mail in A. Then the hierarchy table of A is made to be that of the top of the store, so A lists A and B as its subfolders. The parents are right: A and B are in the top of the store, and up the tree nothing goes round.",
+      "where": "node 0x808D, the hierarchy table of A.",
+      "expected": "A walk down the tree ends: a folder is none of its own subfolders, so A is left out of the folders A lists, and B is found twice, in the top of the store and in A. Reads without damage, or with A reported as damaged. Recursion that follows every row without a check overflows the stack.",
+      "open": "yes",
+      "read": "either",
+      "hazards": [
+        "loop",
+        "recursion"
+      ],
+      "affects": [
+        "read",
+        "copy",
+        "export",
+        "report"
+      ],
+      "spec": [
+        "MS-PST 2.4.4",
+        "MS-PST 2.4.4.4"
+      ],
+      "origin": "Written by the writer of OutlookPst, then changed with its updater, which keeps the reference counts right.",
+      "format": "unicode",
+      "encoding": "none",
+      "size": 271360,
+      "sha256": "066e7f4a90fbeb6a935d42d746b1526d8ad3196c078b1308934fef6407d6a63a"
     },
     {
       "path": "files/damaged/messaging/message-attached-in-itself.pst",
@@ -981,7 +1067,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 271360,
-      "sha256": "98536c90545e6d0f7879aa1a26e5da00cbdaaea0a01029e7d94bdab515cba796"
+      "sha256": "5e9dc826d32800daac293ad57b9af5d0fd4d43fb7de9b6b98fffc87af81bcde9"
     },
     {
       "path": "files/damaged/values/compressed-rtf.pst",
@@ -1004,7 +1090,7 @@
       "format": "unicode",
       "encoding": "none",
       "size": 271360,
-      "sha256": "c18c03eb30cc012abbc79fb0c7ad0c7392bc627e1dd55d3a03fb983d1c587189"
+      "sha256": "55ab9a2c67e098b97b22336f011ee8d1651a7ab1c24df7552b687442e6d4284e"
     }
   ]
 }

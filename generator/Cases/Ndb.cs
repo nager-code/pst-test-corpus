@@ -205,6 +205,54 @@ internal static class Ndb
 
         yield return new Case
         {
+            Id = "damaged/ndb/block-on-allocation-map-page",
+            Title = "A block that claims to lie on an allocation map page",
+            Details = "sound/mixed. In the block B-tree, the entry of the data block of \"Newsletter\" (its property context) " +
+                      "points at offset 0x4400, where the first allocation map page (AMap) is; the page CRC is made to fit. " +
+                      "The maps are as they were, and the header still says they are valid (fAMapValid 2).",
+            Expected = "Reported as damaged when the message is read: the bytes there are a map page, not the block. A program " +
+                       "that changes the file in place refuses the change before it writes anything. It writes the map page " +
+                       "of a region anew when it takes or gives up space there, so taking the block at its word would have " +
+                       "the map written over the block, or the space of the map given up as the space of the block.",
+            Open = Opens.Yes,
+            Read = Reads.Damage,
+            Hazards = ["overwrite"],
+            Affects = ["read", "change"],
+            Spec = ["MS-PST 2.2.2.7.2", "MS-PST 2.2.2.7.7.3", "MS-PST 2.6.1.1"],
+            Base = "sound/mixed",
+            Origin = ByHand,
+            Build = () =>
+            {
+                var bytes = (byte[])Stores.Mixed.Clone();
+                const long amap = PstConstants.FirstAMapOffset;
+                if (bytes[248] != 0x02 || bytes[amap + 496] != (byte)PageType.AMap) throw new InvalidOperationException("The first map is not where it should be.");
+                var (bid, leaves) = Edit.Read(bytes, pst =>
+                {
+                    if (!pst.Nodes.TryFindBlock(MessageNode(pst, "Newsletter").DataBid, out var block)) throw new InvalidOperationException("No block for \"Newsletter\".");
+                    return (block.Bid, pst.Nodes.EnumeratePages(pst.Header.BrefBbt, PageType.Bbt).Select(p => (int)p.Ib).Where(ib => bytes[ib + Edit.PageLevel] == 0).ToList());
+                });
+                foreach (int page in leaves)
+                {
+                    for (int i = 0; i < bytes[page + Edit.PageEntryCount]; i++)
+                    {
+                        int entry = page + i * 24;
+                        if ((BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(entry)) & ~Bid.ReservedMask) != (bid.Value & ~Bid.ReservedMask)) continue;
+                        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(entry + 8), (ulong)amap);
+                        Edit.FixPageCrc(bytes, page);
+                        return new Built(bytes, $"block 0x{bid.Value:X}, entry {i + 1} of the BBT leaf page at offset {page}.");
+                    }
+                }
+                throw new InvalidOperationException($"Block 0x{bid.Value:X} is not in the block B-tree.");
+            },
+            Check = bytes =>
+            {
+                // A change that adds a mail to the Inbox is refused before it writes anything.
+                Checks.Refuses(() => Update(bytes, session => session.AddMessage("Inbox", Stores.Mail("After", read: true))), "allocation map");
+            },
+        };
+
+        yield return new Case
+        {
             Id = "damaged/ndb/reference-count-too-low",
             Title = "A block two nodes use, counted as used by one",
             Details = "sound/mixed, in which the folders Archive and Old are both empty, so their contents tables are the " +
