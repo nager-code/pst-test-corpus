@@ -107,6 +107,78 @@ internal static class Ltp
 
         yield return new Case
         {
+            Id = "damaged/ltp/table-rows-in-blocks-the-file-lacks",
+            Title = "A hierarchy table that claims 49 million rows in blocks the file lacks",
+            Details = "sound/mixed. The TCINFO of the hierarchy table of the Inbox says the table has no columns and rows of " +
+                      "4 bytes, their IDs, which lie in subnode 0x3F (hnidRows). That subnode is an XXBLOCK over 24 XBLOCKs " +
+                      "naming 24,000 data blocks of 8,176 bytes: 196 MB, or 49,056,000 rows. The block B-tree has an entry " +
+                      "for each of these blocks, with its size, but every entry points at the first block of the file, " +
+                      "whose bytes are not those of the block named. The row index still lists the one subfolder of the " +
+                      "Inbox. The file grows by less than 1 MB.",
+            Expected = "Reported as damaged when the folders in the Inbox are listed, at the first block of the rows, " +
+                       "without memory taken for the rows it claims: the number of rows comes from the sizes of blocks the " +
+                       "file can claim without having them, so it is no ground for sizing a list or a buffer before the " +
+                       "rows are read. The rest of the store reads.",
+            Open = Opens.Yes,
+            Read = Reads.Damage,
+            Hazards = ["memory"],
+            Affects = ["read", "copy", "report"],
+            Spec = ["MS-PST 2.3.4.1", "MS-PST 2.3.4.4", "MS-PST 2.2.2.7.7.3"],
+            Base = "sound/mixed",
+            Origin = "Made from sound/mixed with the updater of OutlookPst, which writes the new heap, the lists of blocks and " +
+                     "the subnode list; then its node database is written anew with the entries of the missing blocks added " +
+                     "to the block B-tree, and without allocation maps (fAMapValid 0), which a reader does not need.",
+            Build = () =>
+            {
+                const uint RowsNid = 0x3F;
+                const int Blocks = 24_000;
+                const int BlockSize = 8_176; // the most a block holds: 2,044 rows of 4 bytes
+                var missing = Enumerable.Range(0, Blocks).Select(i => (Bid: new Bid(0x1000_0000UL + (ulong)i * 4), Size: BlockSize)).ToList();
+                Bid top = default;
+                Nid table = default;
+                var changed = Edit.Change(Stores.Mixed, file =>
+                {
+                    var pst = file.File;
+                    var updater = file.Updater;
+                    var inbox = pst.Store.IpmSubtree!.GetFolders().Single(f => f.Name == "Inbox");
+                    Checks.That(inbox.GetFolders().Count == 1, "The Inbox does not have one subfolder.");
+                    if (!pst.Nodes.TryFindNode(new Nid(NidType.HierarchyTable, inbox.Nid.Index), out var node)) throw new InvalidOperationException("No hierarchy table for the Inbox.");
+                    var data = pst.Nodes.ReadData(node.DataBid);
+                    if (data.BlockCount != 1 || node.SubnodeBid.Value != 0) throw new InvalidOperationException("The hierarchy table of the Inbox is not one block.");
+
+                    var heap = pst.Nodes.ReadBlock(data.GetBlockEntry(0));
+                    var info = Edit.HeapItem(heap, BinaryPrimitives.ReadUInt32LittleEndian(heap.AsSpan(4)));
+                    if (info[0] != TableContext.ClientSignature) throw new InvalidOperationException("No TCINFO.");
+                    info[1] = 0;                                                                                   // cCols
+                    for (int i = 0; i < 4; i++) BinaryPrimitives.WriteUInt16LittleEndian(info[(2 + 2 * i)..], 4); // rgib: rows of 4 bytes
+                    BinaryPrimitives.WriteUInt32LittleEndian(info[14..], RowsNid);                                 // hnidRows
+
+                    var lists = missing.Chunk(1021)
+                        .Select(chunk => updater.AddBlock(Edit.DataList(1, (uint)(chunk.Length * BlockSize), chunk.Select(m => m.Bid)), isInternal: true))
+                        .ToList();
+                    top = updater.AddBlock(Edit.DataList(2, Blocks * BlockSize, lists), isInternal: true);
+                    var subnodes = SubnodeBlockBuilder.Build(updater, [new SlEntry(new Nid(RowsNid), top, new Bid(0))]);
+                    table = node.Nid;
+                    updater.AddNode(node.Nid, updater.AddBlock(heap), subnodes, node.ParentNid);
+                });
+                var bytes = Edit.Rewrite(changed, PstFormat.Unicode, Edit.Header(changed).Encoding, missing);
+                return new Built(bytes, $"node 0x{table.Value:X}, subnode 0x{RowsNid:X}: XXBLOCK 0x{top.Value:X}; the blocks it lacks are " +
+                                        $"0x{missing[0].Bid.Value:X} to 0x{missing[^1].Bid.Value:X}.");
+            },
+            Check = bytes => Edit.Read(bytes, pst =>
+            {
+                var inbox = pst.Store.IpmSubtree!.GetFolders().Single(f => f.Name == "Inbox");
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Checks.Refuses(() => inbox.GetFolders(), "damaged");
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                // A list sized from the claimed rows takes 8 bytes a row: 392 MB.
+                Checks.That(allocated < 16_000_000, $"Listing the folders in the Inbox took {allocated:N0} bytes.");
+                return 0;
+            }),
+        };
+
+        yield return new Case
+        {
             Id = "damaged/ltp/name-map-stream-of-another-type",
             Title = "A name-to-ID map whose GUID stream is no binary value",
             Details = "sound/mixed. In the property context of the name-to-ID map (NID 0x61), the record of the GUID stream " +

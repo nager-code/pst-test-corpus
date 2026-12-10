@@ -17,10 +17,16 @@ namespace PstTestCorpus;
 /// Only what a reader needs is written: there are no allocation maps, and the header says so (<c>fAMapValid</c> 0).
 /// Data blocks must fit the target format, which rules out files with 4 KB pages as the source. For an ANSI file the row
 /// indexes of tables are written with row indexes of 2 bytes, as the format has them.
+/// <para>
+/// A damaged file can be given blocks it lacks: <paramref name="missing"/> adds entries to the block B-tree with an ID
+/// and a size, but no bytes of their own. Each entry points at the first block of the file, whose bytes are not those
+/// of the block named.
+/// </para>
 /// </remarks>
 internal static class NdbRewriter
 {
-    public static void Rewrite(string source, string target, PstFormat format, BlockEncoding encoding)
+    public static void Rewrite(string source, string target, PstFormat format, BlockEncoding encoding,
+        IReadOnlyCollection<(Bid Bid, int Size)>? missing = null)
     {
         if (format == PstFormat.Unicode4K)
             throw new NotSupportedException("Only ANSI and Unicode files are written.");
@@ -74,6 +80,15 @@ internal static class NdbRewriter
             position += span;
         }
 
+        ulong nextBid = pst.Header.BidNextB;
+        foreach (var (bid, size) in missing ?? [])
+        {
+            if (bid.IsInternal || blocks.Any(b => b.Bid == bid.Value))
+                throw new ArgumentException($"Block 0x{bid.Value:X} is internal or in the file.", nameof(missing));
+            blocks.Add((bid.Value, blocks[0].Ib, size, 1));
+            nextBid = Math.Max(nextBid, bid.Value + 4);
+        }
+
         position = (position + 511) / 512 * 512;
         ulong pageBid = 0x100000;
         var nodes = pst.Nodes.EnumerateNodes().ToList();
@@ -83,7 +98,7 @@ internal static class NdbRewriter
             blocks.Select(b => (Key: b.Bid, Entry: BlockEntryBytes(b, ansi))).ToList());
 
         output.Position = 0;
-        output.Write(Header(pst.Header, ansi, encoding, position, nbt, bbt, pageBid));
+        output.Write(Header(pst.Header, nextBid, ansi, encoding, position, nbt, bbt, pageBid));
         output.SetLength(position);
     }
 
@@ -216,7 +231,7 @@ internal static class NdbRewriter
         }
     }
 
-    private static byte[] Header(PstHeader source, bool ansi, BlockEncoding encoding, long eof,
+    private static byte[] Header(PstHeader source, ulong nextBid, bool ansi, BlockEncoding encoding, long eof,
         (ulong Bid, long Ib) nbt, (ulong Bid, long Ib) bbt, ulong nextPageBid)
     {
         var h = new byte[ansi ? 512 : 564];
@@ -231,7 +246,7 @@ internal static class NdbRewriter
         int root = ansi ? 164 : 180;
         if (ansi)
         {
-            BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(24), checked((uint)source.BidNextB));
+            BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(24), checked((uint)nextBid));
             BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(28), checked((uint)nextPageBid));
             BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(32), source.DwUnique);
         }
@@ -239,7 +254,7 @@ internal static class NdbRewriter
         {
             BinaryPrimitives.WriteUInt64LittleEndian(h.AsSpan(32), nextPageBid);
             BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(40), source.DwUnique);
-            BinaryPrimitives.WriteUInt64LittleEndian(h.AsSpan(516), source.BidNextB);
+            BinaryPrimitives.WriteUInt64LittleEndian(h.AsSpan(516), nextBid);
         }
         for (int i = 0; i < 32; i++)
             BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(rgnid + 4 * i), source.Rgnid[i]);

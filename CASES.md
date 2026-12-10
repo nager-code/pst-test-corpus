@@ -168,6 +168,7 @@ Files that break the format, one damage each.
 | [`ndb/bbt-page-with-other-id`](#damagedndbbbt-page-with-other-id) | A block B-tree page whose trailer gives another ID than the reference to it | either | damage |  |
 | [`ndb/block-beyond-any-file`](#damagedndbblock-beyond-any-file) | A block whose offset lies beyond any file | yes | damage | overwrite |
 | [`ndb/allocation-map-calls-used-space-free`](#damagedndballocation-map-calls-used-space-free) | An allocation map that calls the space in use free | yes | complete | overwrite |
+| [`ndb/block-on-allocation-map-page`](#damagedndbblock-on-allocation-map-page) | A block that claims to lie on an allocation map page | yes | damage | overwrite |
 | [`ndb/reference-count-too-low`](#damagedndbreference-count-too-low) | A block two nodes use, counted as used by one | yes | complete | overwrite |
 | [`ndb/xblock-names-one-block-repeatedly`](#damagedndbxblock-names-one-block-repeatedly) | A list of blocks that names one block again and again | yes | damage | amplification, memory |
 | [`ndb/xxblock-total-too-large`](#damagedndbxxblock-total-too-large) | A list of lists of blocks that claims 4 GB | yes | damage | memory |
@@ -178,10 +179,12 @@ Files that break the format, one damage each.
 | [`ltp/heap-item-outside-block`](#damagedltpheap-item-outside-block) | A heap item that ends past the end of its block | either | damage |  |
 | [`ltp/table-rows-too-short-for-their-id`](#damagedltptable-rows-too-short-for-their-id) | A table whose rows are too short for their row ID | yes | damage |  |
 | [`ltp/table-lists-a-folder-twice`](#damagedltptable-lists-a-folder-twice) | A hierarchy table that lists one folder twice | yes | either | amplification |
+| [`ltp/table-rows-in-blocks-the-file-lacks`](#damagedltptable-rows-in-blocks-the-file-lacks) | A hierarchy table that claims 49 million rows in blocks the file lacks | yes | damage | memory |
 | [`ltp/name-map-stream-of-another-type`](#damagedltpname-map-stream-of-another-type) | A name-to-ID map whose GUID stream is no binary value | yes | damage |  |
 | [`ltp/name-map-names-one-long-name-for-every-id`](#damagedltpname-map-names-one-long-name-for-every-id) | A name-to-ID map whose 32,768 entries all name one name of 8,190 characters | yes | either | memory |
 | [`ltp/name-map-names-overlap`](#damagedltpname-map-names-overlap) | A name-to-ID map whose names overlap | yes | damage | memory, amplification |
 | [`messaging/folders-in-a-ring`](#damagedmessagingfolders-in-a-ring) | Folders that are each other's parents | yes | either | loop, recursion |
+| [`messaging/folder-lists-itself`](#damagedmessagingfolder-lists-itself) | A folder whose hierarchy table lists the folder itself | yes | either | loop, recursion |
 | [`messaging/message-attached-in-itself`](#damagedmessagingmessage-attached-in-itself) | A mail that is attached in itself | yes | damage | recursion, amplification |
 | [`values/apptime-out-of-range`](#damagedvaluesapptime-out-of-range) | Application times no calendar holds | yes | damage |  |
 | [`values/compressed-rtf`](#damagedvaluescompressed-rtf) | RTF bodies that do not decompress | yes | damage | memory |
@@ -348,6 +351,20 @@ Open: yes. Read: complete. Hazards: overwrite. For: change, report. Specificatio
 
 Made from [`files/sound/mixed.pst`](#soundmixed).
 
+### damaged/ndb/block-on-allocation-map-page
+
+[`files/damaged/ndb/block-on-allocation-map-page.pst`](files/damaged/ndb/block-on-allocation-map-page.pst), 271,360 bytes, unicode, block encoding none.
+
+sound/mixed. In the block B-tree, the entry of the data block of "Newsletter" (its property context) points at offset 0x4400, where the first allocation map page (AMap) is; the page CRC is made to fit. The maps are as they were, and the header still says they are valid (fAMapValid 2).
+
+Where: block 0x5C, entry 3 of the BBT leaf page at offset 145408.
+
+Expected: Reported as damaged when the message is read: the bytes there are a map page, not the block. A program that changes the file in place refuses the change before it writes anything. It writes the map page of a region anew when it takes or gives up space there, so taking the block at its word would have the map written over the block, or the space of the map given up as the space of the block.
+
+Open: yes. Read: damage. Hazards: overwrite. For: read, change. Specification: MS-PST 2.2.2.7.2, MS-PST 2.2.2.7.7.3, MS-PST 2.6.1.1.
+
+Made from [`files/sound/mixed.pst`](#soundmixed).
+
 ### damaged/ndb/reference-count-too-low
 
 [`files/damaged/ndb/reference-count-too-low.pst`](files/damaged/ndb/reference-count-too-low.pst), 271,360 bytes, unicode, block encoding none.
@@ -482,6 +499,20 @@ Open: yes. Read: either. Hazards: amplification. For: read, copy, report. Specif
 
 Made from [`files/sound/mixed.pst`](#soundmixed).
 
+### damaged/ltp/table-rows-in-blocks-the-file-lacks
+
+[`files/damaged/ltp/table-rows-in-blocks-the-file-lacks.pst`](files/damaged/ltp/table-rows-in-blocks-the-file-lacks.pst), 975,360 bytes, unicode, block encoding none.
+
+sound/mixed. The TCINFO of the hierarchy table of the Inbox says the table has no columns and rows of 4 bytes, their IDs, which lie in subnode 0x3F (hnidRows). That subnode is an XXBLOCK over 24 XBLOCKs naming 24,000 data blocks of 8,176 bytes: 196 MB, or 49,056,000 rows. The block B-tree has an entry for each of these blocks, with its size, but every entry points at the first block of the file, whose bytes are not those of the block named. The row index still lists the one subfolder of the Inbox. The file grows by less than 1 MB.
+
+Where: node 0x808D, subnode 0x3F: XXBLOCK 0x20E; the blocks it lacks are 0x10000000 to 0x100176FC.
+
+Expected: Reported as damaged when the folders in the Inbox are listed, at the first block of the rows, without memory taken for the rows it claims: the number of rows comes from the sizes of blocks the file can claim without having them, so it is no ground for sizing a list or a buffer before the rows are read. The rest of the store reads.
+
+Open: yes. Read: damage. Hazards: memory. For: read, copy, report. Specification: MS-PST 2.3.4.1, MS-PST 2.3.4.4, MS-PST 2.2.2.7.7.3.
+
+Made from [`files/sound/mixed.pst`](#soundmixed).
+
 ### damaged/ltp/name-map-stream-of-another-type
 
 [`files/damaged/ltp/name-map-stream-of-another-type.pst`](files/damaged/ltp/name-map-stream-of-another-type.pst), 271,360 bytes, unicode, block encoding none.
@@ -529,6 +560,18 @@ Three folders A, B and C below the top of the store, B in A and C in B, with a m
 Expected: A walk down the tree ends: it does not go into a folder it came through, so it can read everything without meeting damage. A walk up the parents of a folder found by its NID is reported as damaged when it comes round. Recursion without either check overflows the stack.
 
 Open: yes. Read: either. Hazards: loop, recursion. For: read, copy, export, report. Specification: MS-PST 2.4.4.
+
+### damaged/messaging/folder-lists-itself
+
+[`files/damaged/messaging/folder-lists-itself.pst`](files/damaged/messaging/folder-lists-itself.pst), 271,360 bytes, unicode, block encoding none.
+
+Two folders A and B below the top of the store, with a mail in A. Then the hierarchy table of A is made to be that of the top of the store, so A lists A and B as its subfolders. The parents are right: A and B are in the top of the store, and up the tree nothing goes round.
+
+Where: node 0x808D, the hierarchy table of A.
+
+Expected: A walk down the tree ends: a folder is none of its own subfolders, so A is left out of the folders A lists, and B is found twice, in the top of the store and in A. Reads without damage, or with A reported as damaged. Recursion that follows every row without a check overflows the stack.
+
+Open: yes. Read: either. Hazards: loop, recursion. For: read, copy, export, report. Specification: MS-PST 2.4.4, MS-PST 2.4.4.4.
 
 ### damaged/messaging/message-attached-in-itself
 

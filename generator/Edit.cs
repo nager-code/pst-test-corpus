@@ -62,15 +62,18 @@ internal static class Edit
         return file.ToArray();
     }
 
-    /// <summary>The same file with its node database written anew in another format or block encoding.</summary>
-    public static byte[] Rewrite(byte[] bytes, PstFormat format, BlockEncoding encoding)
+    /// <summary>
+    /// The same file with its node database written anew in another format or block encoding, and with the blocks it
+    /// lacks, if any: entries of the block B-tree without bytes of their own (see <see cref="NdbRewriter"/>).
+    /// </summary>
+    public static byte[] Rewrite(byte[] bytes, PstFormat format, BlockEncoding encoding, IReadOnlyCollection<(Bid Bid, int Size)>? missing = null)
     {
         var source = TempFile();
         var target = TempFile();
         try
         {
             File.WriteAllBytes(source, bytes);
-            NdbRewriter.Rewrite(source, target, format, encoding);
+            NdbRewriter.Rewrite(source, target, format, encoding, missing);
             return File.ReadAllBytes(target);
         }
         finally
