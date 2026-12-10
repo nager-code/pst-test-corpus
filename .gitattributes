@@ -1,0 +1,3 @@
+# The generator writes LF; verify compares bytes, so no checkout may change them.
+* text=auto eol=lf
+*.pst binary

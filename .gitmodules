@@ -1,0 +1,3 @@
+[submodule "external/OutlookPst"]
+	path = external/OutlookPst
+	url = https://github.com/nager-code/OutlookPst

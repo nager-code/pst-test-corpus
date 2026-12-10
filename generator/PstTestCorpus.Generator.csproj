@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PstTestCorpus</RootNamespace>
+    <!-- OutlookPst lets this assembly see its internals, to build files from the node database up. -->
+    <AssemblyName>PstTestCorpus.Generator</AssemblyName>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../external/OutlookPst/src/OutlookPst/OutlookPst.csproj" />
+  </ItemGroup>
+</Project>
