@@ -188,7 +188,7 @@
         "MS-OXCMSG 2.2.2",
         "MS-OXPROPS PidTagAttachFilename"
       ],
-      "origin": "Written by the writer of OutlookPst.",
+      "origin": "Written by the writer of OutlookPst. It keeps of an attachment name only the last part of a path and leaves out control characters and those that set the direction of text, so the attachments were written with stand-in names of the same length, which were then replaced byte by byte, with the block CRCs made to fit again.",
       "format": "unicode",
       "encoding": "none",
       "size": 525312,

@@ -1,3 +1,4 @@
+using System.Text;
 using OutlookPst;
 using OutlookPst.Foundation;
 using OutlookPst.Ltp;
@@ -44,6 +45,51 @@ internal static class Hostile
         "",
     ];
 
+    // The writer keeps of an attachment name only the last part of a path and leaves out control characters and those
+    // that set the direction of text. A name it would change is written as a stand-in of the same length, unique and
+    // one the writer keeps as it is; WithNamesAsTheyAre then puts the name itself in its place.
+    private static string StandIn(int i)
+    {
+        string name = AttachmentNames[i];
+        if (OutlookPst.Messaging.AttachmentNames.Clean(name) == name) return name;
+        string standIn = $"QX{i:D2}".PadRight(name.Length, 'q');
+        if (standIn.Length != name.Length) throw new InvalidOperationException($"Attachment name {i} is too short for a stand-in.");
+        return standIn;
+    }
+
+    // Each stand-in becomes the name it stands for, wherever the file has it (the attachment table and the attachment
+    // itself, as its display name and both file names). The file is not encoded, so the names are UTF-16 in the blocks
+    // as they are, and having the same length they change no size, offset or heap map: only the CRC of each block.
+    private static byte[] WithNamesAsTheyAre(byte[] bytes)
+    {
+        var blocks = Edit.Read(bytes, pst => pst.Nodes.EnumerateBlocks().ToList());
+        var changed = new HashSet<BlockEntry>();
+        for (int i = 0; i < AttachmentNames.Length; i++)
+        {
+            string standIn = StandIn(i);
+            if (standIn == AttachmentNames[i]) continue;
+            byte[] from = Encoding.Unicode.GetBytes(standIn), to = Encoding.Unicode.GetBytes(AttachmentNames[i]);
+            int found = 0;
+            for (int at = bytes.AsSpan().IndexOf(from); at >= 0; at = NextAt(bytes, from, at))
+            {
+                var block = blocks.SingleOrDefault(b => b.Offset <= at && at + from.Length <= b.Offset + b.StoredSize);
+                if (block.StoredSize == 0) throw new InvalidOperationException($"Stand-in {standIn} is outside a block at {at}.");
+                to.CopyTo(bytes, at);
+                changed.Add(block);
+                found++;
+            }
+            if (found == 0) throw new InvalidOperationException($"Stand-in {standIn} is not in the file.");
+        }
+        foreach (var block in changed) Edit.FixBlockCrc(bytes, block);
+        return bytes;
+    }
+
+    private static int NextAt(byte[] bytes, byte[] what, int after)
+    {
+        int next = bytes.AsSpan(after + 1).IndexOf(what);
+        return next < 0 ? -1 : after + 1 + next;
+    }
+
     public static IEnumerable<Case> All()
     {
         yield return new Case
@@ -68,8 +114,11 @@ internal static class Hostile
             Hazards = ["terminal", "path"],
             Affects = ["read", "export", "report"],
             Spec = ["MS-OXCMSG 2.2.2", "MS-OXPROPS PidTagAttachFilename"],
-            Origin = "Written by the writer of OutlookPst.",
-            Build = () => Stores.Write(10, top =>
+            Origin = "Written by the writer of OutlookPst. It keeps of an attachment name only the last part of a path and " +
+                     "leaves out control characters and those that set the direction of text, so the attachments were " +
+                     "written with stand-in names of the same length, which were then replaced byte by byte, with the " +
+                     "block CRCs made to fit again.",
+            Build = () => WithNamesAsTheyAre(Stores.Write(10, top =>
             {
                 FolderItem forged = null!;
                 foreach (var name in FolderNames)
@@ -83,9 +132,9 @@ internal static class Hostile
 
                 var attachments = Stores.Mail("Attachments with hostile names", read: false);
                 for (int i = 0; i < AttachmentNames.Length; i++)
-                    attachments.Attachments.Add(new AttachmentItem { FileName = AttachmentNames[i], Content = Stores.Noise(16 + i, seed: 10 + i) });
+                    attachments.Attachments.Add(new AttachmentItem { FileName = StandIn(i), Content = Stores.Noise(16 + i, seed: 10 + i) });
                 top.AddFolder("Attachments").AddMessage(attachments);
-            }),
+            })),
             Check = bytes => Edit.Read(bytes, pst =>
             {
                 var names = pst.Store.IpmSubtree!.GetFolders().Select(f => f.Name).ToList();
@@ -93,6 +142,9 @@ internal static class Hostile
                 var mail = pst.Store.IpmSubtree!.GetFolders().Single(f => f.Name == "Attachments").EnumerateMessages().Single().Open();
                 var files = mail.GetAttachments().Select(a => a.FileName ?? "").ToList();
                 Checks.That(files.SequenceEqual(AttachmentNames), $"The attachments are named {string.Join(" | ", files)}.");
+                var saved = mail.GetAttachments().Select(a => a.SafeFileName).ToList();
+                Checks.That(saved.All(n => n.Length is > 0 and <= 255 && n.IndexOfAny(['/', '\\', ':']) < 0 && !n.Any(char.IsControl) && !n.Contains('\u202E')),
+                            $"The names to save the attachments under are {string.Join(" | ", saved)}.");
                 return 0;
             }),
         };
